@@ -115,9 +115,18 @@ mod tests {
     }
 
     #[test]
-    fn unbalanced_quote_is_parse_error() {
+    fn unbalanced_quote_handling() {
         let result = resolve_command(r#"llama-server -m "unclosed"#);
+        // Unix (shell_words): an unbalanced quote is a parse error.
+        #[cfg(unix)]
         assert!(matches!(result, Err(CmdlineError::Parse { .. })));
+        // Windows (hand-rolled tokenizer): parity with Python's `\S+` arm —
+        // the token keeps its opening quote instead of erroring.
+        #[cfg(windows)]
+        {
+            let argv = result.unwrap();
+            assert_eq!(argv[2], "\"unclosed");
+        }
     }
 
     #[test]
@@ -135,9 +144,17 @@ mod tests {
 
     #[test]
     fn env_var_expansion() {
-        // $HOME is set in any test environment; verify whole-string expandvars.
-        let home = std::env::var("HOME").unwrap_or_default();
-        let argv = resolve_command("llama-server -m $HOME").unwrap();
-        assert_eq!(argv[2], home);
+        // Pick an env var that is set on every platform and contains no
+        // whitespace, so the post-expansion split keeps it a single token
+        // (HOME on unix; COMSPEC, e.g. C:\Windows\system32\cmd.exe, on
+        // Windows).
+        #[cfg(unix)]
+        let var = "HOME";
+        #[cfg(windows)]
+        let var = "COMSPEC";
+        let value = std::env::var(var).unwrap();
+        assert!(!value.contains(char::is_whitespace));
+        let argv = resolve_command(&format!("llama-server -m ${var}")).unwrap();
+        assert_eq!(argv[2], value);
     }
 }

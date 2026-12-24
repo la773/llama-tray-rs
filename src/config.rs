@@ -327,10 +327,15 @@ mod tests {
 
     #[test]
     fn expand_vars_expands_known_var() {
-        // $HOME is set in any test environment; no set_var needed.
-        let home = std::env::var("HOME").unwrap_or_default();
+        // HOME on unix, USERPROFILE on Windows — always set; expand_vars
+        // does not split, so spaces in the value are fine here.
+        #[cfg(unix)]
+        let var = "HOME";
+        #[cfg(windows)]
+        let var = "USERPROFILE";
+        let home = std::env::var(var).unwrap();
         let mut warnings = Vec::new();
-        let out = expand_vars("$HOME/x.log", &mut warnings);
+        let out = expand_vars(&format!("${var}/x.log"), &mut warnings);
         assert_eq!(out, PathBuf::from(format!("{home}/x.log")));
         assert_eq!(warnings, Vec::<String>::new());
     }

@@ -28,7 +28,6 @@ dirs = "5"
 # section with three keys, and the `ini` crate is macro-based and panics
 # on failure.
 shellexpand = "3"
-shell-words = "1"
 ureq = "2"
 # `/props` is JSON (model_path + default_generation_settings.n_ctx).
 # serde_json::from_str returns Result (no panic). Dynamic `Value` keeps
@@ -49,6 +48,11 @@ notify-rust = "4"
 # over a Windows named mutex to avoid raw FFI / the `windows` crate;
 # same single-instance behavior on both platforms.
 fs2 = "0.4"
+
+# Unix-only: shell-words is used by the non-Windows argv split only
+# (the Windows tokenizer is hand-rolled in cmdline.rs).
+[target.'cfg(not(windows))'.dependencies]
+shell-words = "1"
 
 # PR_SET_PDEATHSIG via pre_exec — the only FFI in the codebase (scoped
 # `#[allow(unsafe_code)]` in server.rs, with a SAFETY comment). Already
