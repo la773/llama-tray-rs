@@ -76,6 +76,18 @@ checklist, in order:
 a Cargo-verified false positive) → clippy 0 warnings → tests pass → commit.**
 Never commit with a red gate, and never leave a lens finding unreviewed.
 
+## Commits, CI, and releases — batch, verify, then tag
+
+- **Batch all file changes for one piece of work into a single commit
+  and push.** Never push twice for the same change (a docs follow-up
+  counts too — fold it in before pushing). Each push re-triggers CI, and
+  each tag move re-triggers the *full* release pipeline (both platform
+  builds + draft release refresh).
+- **After pushing, wait for the CI pipeline to go green before moving or
+  creating a release tag.** A red CI means the tagged build is broken and
+  the draft release is wasted churn. Verify the tag's pipeline completed
+  successfully before triggering the next tag move.
+
 ## Running tests
 
 ```bash

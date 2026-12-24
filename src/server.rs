@@ -163,12 +163,12 @@ impl ProcessServer {
             .spawn(move || {
                 #[cfg(windows)]
                 {
+                    use std::os::windows::process::CommandExt;
                     let pid = child.id();
                     let mut cmd = Command::new("taskkill");
                     cmd.args(["/PID", &pid.to_string(), "/T", "/F"]);
                     // GUI-subsystem app spawning a console app: suppress the
                     // console window taskkill would otherwise flash.
-                    use std::os::windows::process::CommandExt;
                     cmd.creation_flags(CREATE_NO_WINDOW);
                     let _ = cmd.status();
                 }
