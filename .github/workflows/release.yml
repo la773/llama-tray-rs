@@ -134,7 +134,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Release notes: the written CHANGELOG section for this tag,
+          # falling back to GitHub's generated notes if it is missing.
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '
+            $0 ~ "^## \\[" v "\\]" { in_section = 1; next }
+            in_section && /^## \[/ { in_section = 0 }
+            in_section && !/^\[[^]]+\]:/ { print }
+          ' CHANGELOG.md > release-notes.md
+          notes_args=(--notes-file release-notes.md)
+          if [ ! -s release-notes.md ]; then
+            notes_args=(--generate-notes)
+          fi
           gh release create "${GITHUB_REF_NAME}" dist/* \
             --draft \
             --title "llama-tray ${GITHUB_REF_NAME}" \
-            --generate-notes
+            "${notes_args[@]}"

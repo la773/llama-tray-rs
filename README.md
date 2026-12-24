@@ -244,7 +244,9 @@ Run through this after installing or changing anything tray-related:
   (`v*`), packages one bundle per platform
   (`llama-tray-windows-x86_64.zip`,
   `llama-tray-linux-x86_64.tar.gz`, each with a `.sha256` sidecar),
-  and attaches them to a draft GitHub Release.
+  and attaches them to a draft GitHub Release. The release notes are
+  the matching `CHANGELOG.md` section for the tag (falling back to
+  GitHub's generated notes if the tag has no section).
 
 ## License
 
