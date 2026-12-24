@@ -22,6 +22,10 @@ it is a drop-in replacement.
 - Left click also opens the chat
 - Headless control for scripts: `llama-tray status` / `start` / `stop`
 
+On Windows the icons ship as multi-resolution ICO files and render sharp
+at any display scaling; on Linux they are high-resolution PNGs that the
+tray scales cleanly.
+
 The same mechanism works on Linux and Windows — no systemd, no service
 name. You just tell the app which command starts your server. On Linux the
 binary is standalone (it links only libc) and uses ~7 MB RSS; the server
@@ -195,11 +199,12 @@ gnome-terminal, xfce4-terminal, kitty, alacritty, xterm, or
 Terminal/PowerShell on Windows). If the log file is missing or no
 terminal is found, the app reports an error (desktop notification +
 stderr) instead of failing silently. "Stop" and "Quit" terminate the
-tracked process (with its whole process tree on Windows). Stop is
-non-blocking: the signal goes out immediately and the teardown is reaped
-in the background, so the menu never freezes and the icon flips to red
-as soon as the server stops responding. Uptime is measured from the
-moment the app started the server.
+tracked process (with its whole process tree on Windows, via `taskkill`).
+Stop is non-blocking: the kill signal *and* the teardown/reap both run on
+a background thread — `taskkill` itself can take seconds on a GPU-heavy
+server — so the tray never freezes, and the icon flips to red as soon as
+the server stops responding to the health probe. Uptime is measured from
+the moment the app started the server.
 
 If llama-server is already running when the app starts (e.g. you started
 it yourself), it still shows as running — but the app didn't start it, so

@@ -26,8 +26,11 @@ single-instance guard, balloon + stderr error reporting) and packaged
 test/windows/security jobs, `cargo audit`/`cargo deny` gates,
 README/CHANGELOG/LICENSE, autostart helpers). All local gates are green
 (fmt, clippy 0 warnings, 40 tests, build, `cargo audit` 0 vulnerabilities,
-`cargo deny check` ok). **Open:** first push + CI verification (the Windows
-tao message-pump path only compiles in CI), `v0.1.0` tag, and the release.
+`cargo deny check` ok). **Open:** user testing on both platforms against the **v0.1.0 draft tag,
+which is refreshed (moved) as fixes land** (see `PORTING_PLAN.md`
+§Remaining) — Windows-only paths (tao message pump, ICO tray icons,
+background-thread stop) compile only in CI; publish the draft release
+once testing is done.
 
 ## Documentation
 
@@ -149,6 +152,19 @@ cargo test
   while running**; then Open chat, Open logs, Quit. The menu is **rebuilt on
   running↔stopped transitions** (not every poll) — see the muda gotcha
   below. Left-click on the tray icon also opens the chat.
+- **Tray icons** (`tray.rs`): the 64×64 "AI" circle SVGs in `assets/`
+  are rasterized by `assets/generate-icons.sh` (+ `assets/pack-ico.py`)
+  into two committed forms. **Linux**: one 128×128 PNG per state,
+  `Icon::from_rgba` — ksni scales it sharply. **Windows**: a multi-size
+  PNG-compressed ICO (16–64 px frames, the SM_CXSMICON sizes across
+  100–250% scaling), loaded via `Icon::from_path` → `LoadImageW`, which
+  picks the frame matching the *actual* tray icon size — sharp at any
+  DPI, unlike one 128 px bitmap the shell downscales itself (that looked
+  pixelated). The ICO bytes are extracted to a temp file at startup,
+  loaded, and deleted right after (the `HICON` owns its pixels); any
+  failure falls back to the PNG. tao's event loop is built before the
+  icons and sets Per-Monitor-V2 DPI awareness, so `GetSystemMetrics`
+  reports the real tray size for the load.
 - **Single-instance guard**: an exclusive `fs2` file lock in the config dir
   (`llama-tray.lock`) prevents two tray copies; a second instance exits with
   a clear message. `fs2` (flock on Unix, `LockFileEx` on Windows) is used on
@@ -160,15 +176,16 @@ cargo test
   (output appended to the log), tracks the PID, sets `PR_SET_PDEATHSIG` on
   Linux (via `pre_exec` + `libc::prctl`, with a `getppid() != 1` race
   check), and stops via `taskkill /T` (Windows) or SIGTERM + kill-after-
-  grace (Unix). **Stop is non-blocking**: the kill signal is sent
-  synchronously, but the reap (`wait`, plus the Unix grace/kill
-  escalation) runs on a detached background thread — `stop()` returns
-  that `JoinHandle`. This keeps a slow teardown (e.g. freeing tens of GB
-  of VRAM after `taskkill /F`) from freezing the tray or delaying the
-  status icon; the poll thread detects the stop via `/health` regardless.
-  `quit()` joins the handle for a clean shutdown; the Stop toggle
-  deliberately does not. Children are reaped via `try_wait()`/`wait()` to
-  avoid zombies.
+  grace (Unix). **Stop is non-blocking**: signal *and* reap run on a
+  detached background thread — `stop()` only takes the child handle and
+  spawns the reaper, returning its `JoinHandle`. Both parts can be slow:
+  `taskkill /T /F` itself takes seconds on a GPU-heavy server (tree
+  unwind + waiting for the killed process to finish tearing down its
+  memory), so waiting on it from the tray thread froze the icon for the
+  whole teardown. The poll thread detects the stop via `/health` and
+  flips the icon while the reaper works. `quit()` joins the handle for a
+  clean shutdown; the Stop toggle deliberately does not. Children are
+  reaped via `try_wait()`/`wait()` to avoid zombies.
 - **"Open logs"** (`logs.rs`): live-tails the log in a terminal —
   `tail -n 50 -f` in the first available emulator on Linux (konsole,
   gnome-terminal, xfce4-terminal, kitty, alacritty, xterm,

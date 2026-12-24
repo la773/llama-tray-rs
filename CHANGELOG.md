@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Windows: stopping the server no longer freezes the tray.** The
+  `taskkill /T /F` invocation (which itself can take several seconds on a
+  GPU-heavy server) and the process reap now both run on the background
+  reaper thread; the Stop toggle only spawns it. The icon flips to red as
+  soon as the health probe confirms the server is down, instead of after
+  the whole teardown.
+- **Windows: the tray icon renders sharp at any display scaling.** The
+  icons now ship as multi-size PNG-compressed ICO files (16–64 px, the
+  system tray sizes across 100–250% scaling) loaded via `LoadImageW`, so
+  the shell picks the frame matching the actual tray icon size instead of
+  downscaling one 128 px bitmap, which looked pixelated. The Linux icon
+  path is unchanged.
+
 ## [0.1.0] - 2026-12-24
 
 First release of the Rust port of

@@ -22,6 +22,12 @@ use crate::error::ServerError;
 #[cfg(not(windows))]
 const KILL_GRACE: Duration = Duration::from_secs(5);
 
+/// Windows `CREATE_NO_WINDOW`: console apps we spawn (llama-server, the
+/// `taskkill` stop signal) must never pop up a console window — the tray
+/// itself is a GUI-subsystem app with no console to inherit.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// Owns the server child process this app started.
 #[derive(Debug)]
 pub struct ProcessServer {
@@ -96,7 +102,6 @@ impl ProcessServer {
         {
             // llama-server is a console app; don't flash a window.
             use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             cmd.creation_flags(CREATE_NO_WINDOW);
         }
         #[cfg(target_os = "linux")]
@@ -126,18 +131,20 @@ impl ProcessServer {
 
     /// Stop the server we started. No-op if none is running.
     ///
-    /// The kill signal is sent synchronously (Windows kills the whole tree
-    /// with `taskkill /T /F`; elsewhere `SIGTERM`, escalating to `SIGKILL`
-    /// after [`KILL_GRACE`]), but the *reap* — waiting for the process to
-    /// fully exit — runs on a background thread. A forced kill of a
-    /// GPU-heavy server can take seconds to tear down (VRAM reclamation);
-    /// blocking the caller on it would freeze the tray and delay the
-    /// status/icon update, while the poll thread detects the stop via
-    /// `/health` regardless. Returns the reaper's join handle so a caller
-    /// that must observe full termination (e.g. quit) can wait for it;
-    /// `None` when there was nothing to stop or the reaper thread could not
-    /// be spawned (the signal was still sent, so the process terminates
-    /// either way).
+    /// Both the kill signal (Windows: `taskkill /T /F` on the whole tree;
+    /// elsewhere `SIGTERM`, escalating to `SIGKILL` after [`KILL_GRACE`])
+    /// and the reap — waiting for the process to fully exit — run on a
+    /// background thread, and this call only takes the child handle and
+    /// spawns it. A forced kill of a GPU-heavy server is slow in more ways
+    /// than one: tearing down tens of GB of VRAM delays the process exit,
+    /// and `taskkill` itself can take seconds to run and unwind the tree.
+    /// Waiting on any of that from the tray thread would freeze the icon
+    /// for the whole teardown; instead the poll thread detects the stop via
+    /// `/health` and flips the icon while the reaper works. Returns the
+    /// reaper's join handle so a caller that must observe full termination
+    /// (e.g. quit) can wait for it; `None` when there was nothing to stop
+    /// or the reaper thread could not be spawned (the kill is then never
+    /// signalled, so check the handle in that case).
     pub fn stop(&mut self) -> Option<std::thread::JoinHandle<()>> {
         let mut child = self.child.take()?;
         self.started_at = None;
@@ -145,31 +152,35 @@ impl ProcessServer {
         if let Ok(Some(_)) = child.try_wait() {
             return None;
         }
-        // Signal the kill synchronously (fast), so the process is on its way
-        // down before we return — no lingering-process race.
-        #[cfg(windows)]
-        {
-            let pid = child.id();
-            let _ = Command::new("taskkill")
-                .args(["/PID", &pid.to_string(), "/T", "/F"])
-                .status();
-        }
-        #[cfg(not(windows))]
-        {
-            // SIGTERM via the kill utility: std's Child has no terminate()
-            // (parity with Python's graceful proc.terminate()).
-            let pid = child.id();
-            let _ = Command::new("kill")
-                .args(["-TERM", &pid.to_string()])
-                .status();
-        }
-        // Reap off the calling (tray) thread so a slow teardown never blocks
-        // the UI. The handle is returned for callers that need to await it.
+        // Signal *and* reap on a background thread. `taskkill /T /F` can
+        // itself take seconds (tree unwind + waiting for the killed process
+        // to finish tearing down its memory), and blocking the tray thread
+        // on it froze the icon for that whole time; the reaper now owns the
+        // entire teardown. The handle is returned for callers that need to
+        // await full termination.
         std::thread::Builder::new()
             .name("llama-tray-kill".to_string())
             .spawn(move || {
+                #[cfg(windows)]
+                {
+                    let pid = child.id();
+                    let mut cmd = Command::new("taskkill");
+                    cmd.args(["/PID", &pid.to_string(), "/T", "/F"]);
+                    // GUI-subsystem app spawning a console app: suppress the
+                    // console window taskkill would otherwise flash.
+                    use std::os::windows::process::CommandExt;
+                    cmd.creation_flags(CREATE_NO_WINDOW);
+                    let _ = cmd.status();
+                }
                 #[cfg(not(windows))]
                 {
+                    // SIGTERM via the kill utility: std's Child has no
+                    // terminate() (parity with Python's graceful
+                    // proc.terminate()).
+                    let pid = child.id();
+                    let _ = Command::new("kill")
+                        .args(["-TERM", &pid.to_string()])
+                        .status();
                     let deadline = Instant::now() + KILL_GRACE;
                     loop {
                         match child.try_wait() {
@@ -187,6 +198,9 @@ impl ProcessServer {
                 }
                 #[cfg(windows)]
                 {
+                    // taskkill has terminated the tree; reap the child it
+                    // killed (fast — the teardown happened while taskkill
+                    // ran, off this thread's critical path).
                     let _ = child.wait();
                 }
             })
