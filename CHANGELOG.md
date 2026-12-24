@@ -5,23 +5,6 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-### Fixed
-
-- **Windows: stopping the server no longer freezes the tray.** The
-  `taskkill /T /F` invocation (which itself can take several seconds on a
-  GPU-heavy server) and the process reap now both run on the background
-  reaper thread; the Stop toggle only spawns it. The icon flips to red as
-  soon as the health probe confirms the server is down, instead of after
-  the whole teardown.
-- **Windows: the tray icon renders sharp at any display scaling.** The
-  icons now ship as multi-size PNG-compressed ICO files (16–64 px, the
-  system tray sizes across 100–250% scaling) loaded via `LoadImageW`, so
-  the shell picks the frame matching the actual tray icon size instead of
-  downscaling one 128 px bitmap, which looked pixelated. The Linux icon
-  path is unchanged.
-
 ## [0.1.0] - 2026-12-24
 
 First release of the Rust port of
@@ -36,15 +19,18 @@ Linux).
   tooltip (stopped / responding… / context usage %), right-click menu with
   Model / Context / Uptime info rows (visible only while running),
   Start/Stop server toggle, Open chat, Open logs, Quit. Left click opens
-  the chat in the browser.
+  the chat in the browser. On Windows the icons ship as multi-resolution
+  ICO files and render sharp at any display scaling; on Linux they are
+  high-resolution PNGs the tray scales cleanly.
 - **Server control**: starts the configured `llama-server` command as a
   child process (stdout/stderr appended to a log file), stops it on
   Stop/Quit (`taskkill /T /F` on Windows, SIGTERM + grace elsewhere).
-  Stop is **non-blocking**: the kill signal goes out immediately and the
-  process teardown is reaped on a background thread, so a slow cleanup
-  (e.g. freeing GPU memory after a forced kill) never freezes the tray —
-  the status icon flips to red as soon as the server stops responding,
-  not after the teardown finishes. On Linux the server dies with the tray
+  Stop is **non-blocking**: the kill signal *and* the process teardown
+  run on a background thread — `taskkill` itself can take seconds on a
+  GPU-heavy server — so a slow cleanup (e.g. freeing GPU memory after a
+  forced kill) never freezes the tray; the status icon flips to red as
+  soon as the server stops responding to the health probe, while the
+  reaper works. On Linux the server dies with the tray
   (`PR_SET_PDEATHSIG`); exited children are reaped to avoid zombies.
 - **No console window (Windows)**: the binary is built as a GUI-subsystem
   app (`#![windows_subsystem = "windows"]`), so launching it — manually or
