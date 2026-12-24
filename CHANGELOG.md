@@ -25,6 +25,11 @@ Linux).
   Stop/Quit (`taskkill /T /F` on Windows, SIGTERM + grace elsewhere). On
   Linux the server dies with the tray (`PR_SET_PDEATHSIG`); exited
   children are reaped to avoid zombies.
+- **No console window (Windows)**: the binary is built as a GUI-subsystem
+  app (`#![windows_subsystem = "windows"]`), so launching it — manually or
+  via the autostart helper — shows no console window, and the server child
+  is spawned with `CREATE_NO_WINDOW` so it never pops its own either.
+  Headless subcommands still print to a terminal when run from one.
 - **Status polling** every 3 s on a dedicated thread: `/health`
   (running/busy), `/metrics` (KV-cache usage), `/props` (model name +
   context size, fetched once per start). A server started outside the app

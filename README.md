@@ -60,6 +60,10 @@ follow the steps below.
 5. A red or green "AI" icon appears in the tray near the clock;
    right-click it for the menu.
 
+The app runs as a Windows GUI application: no console window appears on
+launch (manually or via autostart), and the server it starts never pops up
+its own window either.
+
 To start the app automatically at login, run `enable-autostart.bat` from
 the folder — it creates a shortcut in the Windows Startup folder
 (`shell:startup`) pointing at `llama-tray.exe`.

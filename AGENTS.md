@@ -10,8 +10,9 @@ instance and can start/stop it. The crate and binary are named
 **`llama-tray`** — the same name as the Python app, so users install one or
 the other as a drop-in replacement; only the repo name stays `llama-tray-rs`.
 The crate is split into a **library** (`src/lib.rs` + modules — all logic,
-unit-testable without a tray or network) and a **thin binary** (`src/main.rs`
-+ `src/tray.rs` — the clap CLI and the platform-split tray event loop).
+unit-testable without a tray or network) and a **thin binary**
+(`src/main.rs` + `src/tray.rs` — the clap CLI and the platform-split tray
+event loop).
 Server control is unified across platforms: the app starts the command
 configured in `llama-tray.ini` (or `LLAMA_SERVER_CMD`) as a child process,
 appends its output to a log file, and stops it by terminating the tracked
@@ -216,3 +217,10 @@ cargo test
 - **SIGTERM handling is intentionally skipped**: `PR_SET_PDEATHSIG` already
   makes the kernel signal the server when the tray dies, so explicit signal
   handling adds no orphan-prevention value.
+- **Windows binaries are GUI-subsystem, not console**: `src/main.rs` carries
+  `#![cfg_attr(windows, windows_subsystem = "windows")]`, so the exe never
+  pops a console window (manual start or autostart) and closing a stray
+  console can't kill the tray. The server child already spawns with
+  `CREATE_NO_WINDOW` (`server.rs`), so it shows no window either. Headless
+  subcommands (`status`/`start`/`stop`) still work from a terminal — stdout
+  and exit codes are inherited.

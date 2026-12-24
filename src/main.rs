@@ -5,6 +5,14 @@
 //! control for scripting and testing. All real logic lives in the
 //! library crate, which is unit-testable without a tray or network.
 
+// Build as a Windows GUI app (no console subsystem): launching the exe —
+// manually or via the autostart helper — must not pop a console window,
+// and closing a stray console must not kill the tray. Inert on Linux.
+// The server child already spawns with CREATE_NO_WINDOW (see the `server`
+// module), so it never shows its own console either. Headless subcommands
+// still work from a terminal: stdout and exit codes are inherited.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand};
