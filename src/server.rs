@@ -11,7 +11,10 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Instant;
+// `Duration` is only needed by the non-Windows stop path (kill grace).
+#[cfg(not(windows))]
+use std::time::Duration;
 
 use crate::error::ServerError;
 
@@ -297,6 +300,8 @@ mod tests {
     use super::*;
     use crate::testutil::TempDir;
 
+    // Spawns `sleep` and exercises the SIGTERM stop path — Unix-only.
+    #[cfg(unix)]
     #[test]
     fn start_then_stop_a_process() {
         let dir = TempDir::new("server");
@@ -312,6 +317,8 @@ mod tests {
         assert!(srv.uptime_s().is_none());
     }
 
+    // Spawns `echo` (a Unix utility) to verify log capture — Unix-only.
+    #[cfg(unix)]
     #[test]
     fn log_file_receives_child_output() {
         let dir = TempDir::new("serverlog");
