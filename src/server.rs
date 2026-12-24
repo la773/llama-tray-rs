@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use crate::error::ServerError;
 
 /// How long to wait after `terminate()` before `kill()`.
+#[cfg(not(windows))]
 const KILL_GRACE: Duration = Duration::from_secs(5);
 
 /// Owns the server child process this app started.

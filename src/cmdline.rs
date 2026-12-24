@@ -44,7 +44,10 @@ fn split_command(line: &str) -> Result<Vec<String>, CmdlineError> {
 /// Mirrors the Python regex tokenizer `"[^"]*"|'[^']*'|\S+`: a quoted run
 /// (single or double) becomes one token with its quotes stripped; an
 /// unbalanced quote keeps its opening quote (parity with the `\S+` arm).
+/// Infallible by design; the `Result` wrapper is kept so both platforms
+/// share one call site (`resolve_command` uses `?`).
 #[cfg(windows)]
+#[allow(clippy::unnecessary_wraps)]
 fn split_command(line: &str) -> Result<Vec<String>, CmdlineError> {
     let mut tokens = Vec::new();
     let mut chars = line.chars().peekable();
