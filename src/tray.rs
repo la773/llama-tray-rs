@@ -326,7 +326,13 @@ impl TrayApp {
     /// Quit: stop the server we own, drain the in-flight poll (≤2 s), and
     /// hide the icon (parity: `quit`, graceful shutdown).
     fn quit(&mut self) {
-        self.server.stop();
+        // Stop the server and await the reap (bounded by the kill grace) so
+        // it is fully down before we exit — a clean shutdown, not fire-and-
+        // forget. The toggle path deliberately does *not* join, so a slow
+        // teardown never freezes the menu.
+        if let Some(reaper) = self.server.stop() {
+            let _ = reaper.join();
+        }
         // Signal the poll thread to stop, then drain it (it finishes its
         // current probe within the HTTP timeout, ≤ ~1.5 s, so the join is
         // bounded well under the 2 s budget).

@@ -126,24 +126,33 @@ impl ProcessServer {
 
     /// Stop the server we started. No-op if none is running.
     ///
-    /// Windows kills the whole tree (`taskkill /T /F`); elsewhere it
-    /// terminates, waits up to [`KILL_GRACE`], then kills.
-    pub fn stop(&mut self) {
-        let Some(mut child) = self.child.take() else {
-            return;
-        };
+    /// The kill signal is sent synchronously (Windows kills the whole tree
+    /// with `taskkill /T /F`; elsewhere `SIGTERM`, escalating to `SIGKILL`
+    /// after [`KILL_GRACE`]), but the *reap* — waiting for the process to
+    /// fully exit — runs on a background thread. A forced kill of a
+    /// GPU-heavy server can take seconds to tear down (VRAM reclamation);
+    /// blocking the caller on it would freeze the tray and delay the
+    /// status/icon update, while the poll thread detects the stop via
+    /// `/health` regardless. Returns the reaper's join handle so a caller
+    /// that must observe full termination (e.g. quit) can wait for it;
+    /// `None` when there was nothing to stop or the reaper thread could not
+    /// be spawned (the signal was still sent, so the process terminates
+    /// either way).
+    pub fn stop(&mut self) -> Option<std::thread::JoinHandle<()>> {
+        let mut child = self.child.take()?;
         self.started_at = None;
         // Already exited? Nothing to signal (parity: proc.poll() check).
         if let Ok(Some(_)) = child.try_wait() {
-            return;
+            return None;
         }
+        // Signal the kill synchronously (fast), so the process is on its way
+        // down before we return — no lingering-process race.
         #[cfg(windows)]
         {
             let pid = child.id();
             let _ = Command::new("taskkill")
                 .args(["/PID", &pid.to_string(), "/T", "/F"])
                 .status();
-            let _ = child.wait();
         }
         #[cfg(not(windows))]
         {
@@ -153,21 +162,35 @@ impl ProcessServer {
             let _ = Command::new("kill")
                 .args(["-TERM", &pid.to_string()])
                 .status();
-            let deadline = Instant::now() + KILL_GRACE;
-            loop {
-                match child.try_wait() {
-                    Ok(Some(_)) => break,
-                    Ok(None) if Instant::now() < deadline => {
-                        std::thread::sleep(Duration::from_millis(50));
-                    }
-                    _ => {
-                        let _ = child.kill();
-                        let _ = child.wait();
-                        break;
+        }
+        // Reap off the calling (tray) thread so a slow teardown never blocks
+        // the UI. The handle is returned for callers that need to await it.
+        std::thread::Builder::new()
+            .name("llama-tray-kill".to_string())
+            .spawn(move || {
+                #[cfg(not(windows))]
+                {
+                    let deadline = Instant::now() + KILL_GRACE;
+                    loop {
+                        match child.try_wait() {
+                            Ok(Some(_)) => break,
+                            Ok(None) if Instant::now() < deadline => {
+                                std::thread::sleep(Duration::from_millis(50));
+                            }
+                            _ => {
+                                let _ = child.kill();
+                                let _ = child.wait();
+                                break;
+                            }
+                        }
                     }
                 }
-            }
-        }
+                #[cfg(windows)]
+                {
+                    let _ = child.wait();
+                }
+            })
+            .ok()
     }
 
     /// Whether a server we started is still alive.

@@ -22,9 +22,13 @@ Linux).
   the chat in the browser.
 - **Server control**: starts the configured `llama-server` command as a
   child process (stdout/stderr appended to a log file), stops it on
-  Stop/Quit (`taskkill /T /F` on Windows, SIGTERM + grace elsewhere). On
-  Linux the server dies with the tray (`PR_SET_PDEATHSIG`); exited
-  children are reaped to avoid zombies.
+  Stop/Quit (`taskkill /T /F` on Windows, SIGTERM + grace elsewhere).
+  Stop is **non-blocking**: the kill signal goes out immediately and the
+  process teardown is reaped on a background thread, so a slow cleanup
+  (e.g. freeing GPU memory after a forced kill) never freezes the tray —
+  the status icon flips to red as soon as the server stops responding,
+  not after the teardown finishes. On Linux the server dies with the tray
+  (`PR_SET_PDEATHSIG`); exited children are reaped to avoid zombies.
 - **No console window (Windows)**: the binary is built as a GUI-subsystem
   app (`#![windows_subsystem = "windows"]`), so launching it — manually or
   via the autostart helper — shows no console window, and the server child

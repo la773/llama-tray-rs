@@ -160,7 +160,15 @@ cargo test
   (output appended to the log), tracks the PID, sets `PR_SET_PDEATHSIG` on
   Linux (via `pre_exec` + `libc::prctl`, with a `getppid() != 1` race
   check), and stops via `taskkill /T` (Windows) or SIGTERM + kill-after-
-  grace (Unix). Children are reaped via `try_wait()` to avoid zombies.
+  grace (Unix). **Stop is non-blocking**: the kill signal is sent
+  synchronously, but the reap (`wait`, plus the Unix grace/kill
+  escalation) runs on a detached background thread — `stop()` returns
+  that `JoinHandle`. This keeps a slow teardown (e.g. freeing tens of GB
+  of VRAM after `taskkill /F`) from freezing the tray or delaying the
+  status icon; the poll thread detects the stop via `/health` regardless.
+  `quit()` joins the handle for a clean shutdown; the Stop toggle
+  deliberately does not. Children are reaped via `try_wait()`/`wait()` to
+  avoid zombies.
 - **"Open logs"** (`logs.rs`): live-tails the log in a terminal —
   `tail -n 50 -f` in the first available emulator on Linux (konsole,
   gnome-terminal, xfce4-terminal, kitty, alacritty, xterm,

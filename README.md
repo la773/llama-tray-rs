@@ -195,8 +195,11 @@ gnome-terminal, xfce4-terminal, kitty, alacritty, xterm, or
 Terminal/PowerShell on Windows). If the log file is missing or no
 terminal is found, the app reports an error (desktop notification +
 stderr) instead of failing silently. "Stop" and "Quit" terminate the
-tracked process (with its whole process tree on Windows). Uptime is
-measured from the moment the app started the server.
+tracked process (with its whole process tree on Windows). Stop is
+non-blocking: the signal goes out immediately and the teardown is reaped
+in the background, so the menu never freezes and the icon flips to red
+as soon as the server stops responding. Uptime is measured from the
+moment the app started the server.
 
 If llama-server is already running when the app starts (e.g. you started
 it yourself), it still shows as running — but the app didn't start it, so
