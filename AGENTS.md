@@ -1,0 +1,218 @@
+# AGENTS.md
+
+Guidance for coding agents working in this repository.
+
+## Project overview
+
+`llama-tray-rs` (repo name) is a Rust port of the PySide6 system tray app
+[`llama-tray`](../llama-tray) (`llama_tray.py`). It monitors a llama-server
+instance and can start/stop it. The crate and binary are named
+**`llama-tray`** — the same name as the Python app, so users install one or
+the other as a drop-in replacement; only the repo name stays `llama-tray-rs`.
+The crate is split into a **library** (`src/lib.rs` + modules — all logic,
+unit-testable without a tray or network) and a **thin binary** (`src/main.rs`
++ `src/tray.rs` — the clap CLI and the platform-split tray event loop).
+Server control is unified across platforms: the app starts the command
+configured in `llama-tray.ini` (or `LLAMA_SERVER_CMD`) as a child process,
+appends its output to a log file, and stops it by terminating the tracked
+process (`taskkill /T` on Windows, SIGTERM elsewhere; Linux also sets
+`PR_SET_PDEATHSIG` so the server dies with the tray).
+
+Status: feature-complete (tray app with full menu and actions, server
+start/stop, status polling, config with env overrides, headless CLI,
+single-instance guard, balloon + stderr error reporting) and packaged
+(GitHub Actions release matrix for Linux + Windows, CI with fmt/clippy/
+test/windows/security jobs, `cargo audit`/`cargo deny` gates,
+README/CHANGELOG/LICENSE, autostart helpers). All local gates are green
+(fmt, clippy 0 warnings, 40 tests, build, `cargo audit` 0 vulnerabilities,
+`cargo deny check` ok). **Open:** first push + CI verification (the Windows
+tao message-pump path only compiles in CI), `v0.1.0` tag, and the release.
+
+## Documentation
+
+- **After changing project files, always update the documentation
+  (`AGENTS.md`, and `README.md` / `CHANGELOG.md` when user-facing behavior
+  changes) in the same change** — new features, changed behavior, or new
+  requirements must be reflected there.
+
+## Language conventions
+
+- **All code comments, doc comments, documentation, and user-facing UI
+  strings must be in English.**
+
+## Pre-commit verification — ALWAYS before every `git commit`
+
+**After every code change — and always again before every `git commit`** —
+verify the code you just wrote against the code lens (**all** rust-analyzer /
+pi-lens findings) and formatting, and get the Cargo gates green. The
+checklist, in order:
+
+1. **Formatting** — run `cargo fmt`, then `cargo fmt --check` to confirm it
+   is clean. Never commit unformatted code.
+2. **Code lens / rust-analyzer diagnostics — check ALL findings, none
+   skipped.** After each edit, and again before committing, run
+   `lens_diagnostics` (or read the inline snapshot) and go through **every**
+   rust-analyzer / pi-lens finding for the changed files. Resolve each one:
+   fix it if it is a **real** error; dismiss it if it is **tooling-side
+   noise**. **Cargo is the authority:** rust-analyzer can report findings
+   that are *not* real errors — most notably a **missing `rust-src`**
+   (stdlib source) package, which makes it emit spurious `E0600` on `!bool`,
+   `E0308` on trait/array coercions, and `non_snake_case` on `Option::None`
+   match arms. (That was the cause of earlier false findings;
+   `sudo pacman -S rust-src` cleared them — there is no rustup on this
+   system.) Confirm suspicious findings with `cargo build` /
+   `cargo clippy`; do **not** contort valid code. If rust-analyzer flags
+   something Cargo accepts, verify `rust-src` is installed and restart the
+   analyzer. A finding counts as resolved only when it is fixed or
+   explicitly dismissed as Cargo-verified tooling noise.
+3. **Cargo gates** — `cargo clippy --all-targets` (must be **0 warnings**),
+   `cargo test` (all pass), `cargo build`. Only commit when all are green.
+
+**Rule: fmt clean → ALL lens findings checked (each fixed, or dismissed as
+a Cargo-verified false positive) → clippy 0 warnings → tests pass → commit.**
+Never commit with a red gate, and never leave a lens finding unreviewed.
+
+## Running tests
+
+```bash
+cargo test
+```
+
+- Unit tests live in each module (`#[cfg(test)] mod tests`). The library is
+  designed so tests run headless — no tray, no display, no network.
+- HTTP is mocked via `status::MockHttp` (implements `HttpLike`); tests make
+  no real requests. Filesystem tests use `testutil::TempDir` (auto-cleaned
+  on drop).
+- `unwrap` / `expect` are allowed inside `#[cfg(test)]` modules — the
+  `clippy::unwrap_used` / `expect_used` deny is lifted there with a local
+  `#[allow(...)]` on the test module. Production code must not use them.
+
+## Linting & formatting
+
+- **rustfmt** (`cargo fmt`) — default config; keep it clean (see the
+  pre-commit section).
+- **Clippy** (`cargo clippy --all-targets`): `clippy::unwrap_used` and
+  `clippy::expect_used` are **deny**; `clippy::pedantic` is **warn** (fix
+  pedantic lints — the project keeps clippy at 0 warnings).
+- **`cargo audit` + `cargo deny check`** (CI security gates): RustSec
+  advisories and the license/bans/sources policy in `deny.toml` (permissive
+  licenses only, with justified transitive exceptions: Unlicense,
+  CDLA-Permissive-2.0, Unicode-3.0, MPL-2.0). `cargo audit` currently
+  reports 3 *unmaintained* warnings (zbus_names/zvariant/zvariant_derive via
+  ksni — no fixed upgrade upstream); warnings do not fail the gate,
+  vulnerabilities would.
+- **`unsafe_code = "deny"`** crate-wide, with a single reviewed exception:
+  the `pre_exec` / `PR_SET_PDEATHSIG` call in `server.rs`, scoped with
+  `#[allow(unsafe_code)]` and a SAFETY comment.
+- **`missing_docs = "warn"`** — every public item needs a doc comment;
+  functions returning `Result` need a `# Errors` section (clippy
+  `missing_errors_doc`).
+- Release profile: `opt-level = "z"`, `lto = "fat"` (size-optimized binary).
+
+## Architecture notes
+
+- **lib + bin split**: all logic lives in the library crate and is
+  unit-testable without a tray or network; `main.rs` is a thin shell (clap
+  CLI: default = run tray, `status` / `start` / `stop` = headless control).
+- **Event loop & data path** (platform-split): the main thread owns the tray
+  icon and menu. A **poll thread** probes the server and pushes
+  `StatusUpdate`s; tray/menu events are forwarded via
+  `TrayIconEvent::set_event_handler` / `MenuEvent::set_event_handler` (tao
+  0.38 has no menu/tray event variants of its own). The transport differs
+  per platform, abstracted by `MainSender`:
+  - **Linux**: tray-icon's ksni backend runs standalone (its own D-Bus
+    threads); all messages flow through one `std::sync::mpsc` channel
+    (`ChannelMsg`) that the main loop blocks on. **No tao, no GTK** — the
+    binary links only libc (tao's Linux event loop is GTK-based and pulls
+    `gtk` unconditionally, so it is a Windows-only dep now).
+  - **Windows**: tao's event loop runs purely as the Win32 message pump that
+    tray-icon's hidden window needs; messages arrive as tao user events via
+    `EventLoopProxy`.
+  Both paths share `TrayApp` (state + actions) and the poll thread. The poll
+  thread is panic-isolated (`catch_unwind`) so a panic there never kills the
+  tray.
+- **Status polling**: `/health` every 3 s (parity with Python
+  `POLL_INTERVAL_MS`); `/metrics` (`llama_kv_self_usage_ratio`) only while
+  running; `/props` (model name, `n_ctx` from `default_generation_settings`
+  — not top-level) only on the stopped→running transition. Uptime is
+  measured from when *this app* started the server (`ProcessServer`
+  `Instant`); an externally started server shows "unknown" uptime.
+- **Configuration**: `llama-tray.ini` (`[server]`: `command`, `url`, `log`),
+  searched at `$LLAMA_TRAY_CONFIG`, the app directory, and the user config
+  dir (`~/.config/llama-tray`, `%APPDATA%\llama-tray`); env vars
+  `LLAMA_SERVER_CMD` / `LLAMA_SERVER_URL` / `LLAMA_LOG_FILE` override it.
+  The command string goes through variable expansion, then `~` expansion
+  **per token** (parity with Python `expanduser` per token).
+- **Menu**: a single **toggle** item (Start ↔ Stop server); info rows
+  (model / context / uptime) are disabled, display-only, and shown **only
+  while running**; then Open chat, Open logs, Quit. The menu is **rebuilt on
+  running↔stopped transitions** (not every poll) — see the muda gotcha
+  below. Left-click on the tray icon also opens the chat.
+- **Single-instance guard**: an exclusive `fs2` file lock in the config dir
+  (`llama-tray.lock`) prevents two tray copies; a second instance exits with
+  a clear message. `fs2` (flock on Unix, `LockFileEx` on Windows) is used on
+  **both** platforms to avoid raw Win32 FFI / the `windows` crate; the lock
+  is auto-released when the process dies.
+- **Error reporting**: errors are **never silent** — they go to a desktop
+  balloon (`notify-rust`) **and** stderr (`notify::report`).
+- **Process control** (`server.rs`): `ProcessServer` starts the command
+  (output appended to the log), tracks the PID, sets `PR_SET_PDEATHSIG` on
+  Linux (via `pre_exec` + `libc::prctl`, with a `getppid() != 1` race
+  check), and stops via `taskkill /T` (Windows) or SIGTERM + kill-after-
+  grace (Unix). Children are reaped via `try_wait()` to avoid zombies.
+- **"Open logs"** (`logs.rs`): live-tails the log in a terminal —
+  `tail -n 50 -f` in the first available emulator on Linux (konsole,
+  gnome-terminal, xfce4-terminal, kitty, alacritty, xterm,
+  x-terminal-emulator), `Get-Content -Wait` in `wt`/PowerShell on Windows.
+  No `which` pre-check (a `NotFound` from `spawn()` is equivalent) and no
+  `LD_LIBRARY_PATH` scrub (that was a PyInstaller-frozen-app workaround).
+- **Dependencies** (minimal): tray-icon 0.28 (**ksni** feature,
+  default-features off), clap 4, thiserror 2, dirs 5, shellexpand 3,
+  shell-words 1, ureq 2, serde_json 1, png 0.18 (icon decode; already
+  transitive via tray-icon on Linux), open 5, notify-rust 4, fs2 0.4,
+  libc 0.2 (Linux-only), **tao 0.38 (Windows-only** — purely the Win32
+  message pump; see the tao gotcha below).
+
+## Gotchas
+
+- **rust-analyzer tooling-side findings — install `rust-src`.** The Arch
+  `rust` package does **not** ship the stdlib source; without it
+  rust-analyzer emits spurious `E0600` on `!bool`, `E0308` on trait/array
+  coercions, and `non_snake_case` on `Option::None` match arms (this caused
+  earlier false findings). Fix: `sudo pacman -S rust-src`, then restart the
+  analyzer (VSCode: `rust-analyzer: Restart server`; pi-lens servers respawn
+  on the next probe). **Cargo is the authority** — confirm with
+  `cargo build` / `cargo clippy` and do **not** contort valid code. But
+  **every finding must still be checked** after each change and before
+  commit (see the pre-commit section): fix real errors, dismiss tooling-side
+  noise via Cargo, never skip the check.
+- **`typos` flags the `PN` substring inside `PNG`/`PNGs`** (a valid acronym)
+  — whitelisted via the project-owned `typos.toml`
+  (`[default.extend-identifiers]`). A project-owned config wins over
+  pi-lens' bundled rules; the `typos-lsp` server must be restarted to pick
+  it up.
+- **muda `Menu` is `Rc`-based (thread-bound)** and `remove_at` *destroys*
+  items. So **full rebuild with fresh `MenuItem`s on state transitions is
+  safe; remove/insert is not.** `MenuSnapshotHandle` is `Clone` + Arc-based,
+  so menu state survives the old menu being dropped.
+- **tray-icon 0.28 has no notification/balloon API** — hence `notify-rust`
+  (which shares the zbus 5.x already in-tree via ksni, low marginal cost).
+- **tao pulled GTK at runtime — RESOLVED**: tao's Linux event loop is
+  GTK-based and `gtk = "0.19"` is an **unconditional** Linux dep of tao (not
+  behind any feature), so `default-features = false` could not drop it.
+  Resolution: tao is now a **Windows-only** dep (purely the Win32 message
+  pump tray-icon's hidden window needs); the Linux main loop is a
+  channel-based loop over tray-icon(ksni) + muda, which are fully
+  self-contained. `ldd` on the Linux binary shows only libc/libgcc_s —
+  packaging no longer needs GTK. **The Windows path is verified in CI**
+  (there is no Windows target on the dev machine).
+- **The `libappindicator` tray-icon backend never registers with tao's event
+  loop** (it needs a GTK main loop tao doesn't run) — use the **ksni**
+  feature (D-Bus/SNI), which is what this crate does.
+- **The `windows` crates pulled by `open` / `notify-rust` are
+  `cfg(windows)`-only** — they are never compiled on Linux, so they do not
+  violate the project's no-raw-Win32-FFI rule (our code does no raw Win32
+  FFI itself). Verified via `cargo tree -i windows` (empty on Linux).
+- **SIGTERM handling is intentionally skipped**: `PR_SET_PDEATHSIG` already
+  makes the kernel signal the server when the tray dies, so explicit signal
+  handling adds no orphan-prevention value.

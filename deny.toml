@@ -1,0 +1,63 @@
+# cargo-deny configuration — dependency policy for llama-tray.
+#
+# Policy (from the project's quality standards):
+#   - licenses: permissive only (MIT / Apache-2.0 / BSD / ISC / Unicode /
+#     Zlib), plus the justified exceptions below:
+#     - Unlicense (`ksni`, the tray backend) and CDLA-Permissive-2.0
+#       (`webpki-roots`, a data-only bundle of Mozilla's root certs via
+#       ureq's TLS stack) — both permissive.
+#     - Unicode-3.0 (the ICU crates behind `idna`/`url`) — OSI-approved.
+#     - MPL-2.0 (`option-ext`, a leaf dep of `dirs`) — weak file-level
+#       copyleft; no obligations arise for unmodified dependencies.
+#   - bans: no wildcards; no system-OpenSSL crates (the HTTP stack is
+#     rustls-only, which keeps the binary dependency-free).
+#   - sources: crates.io only.
+#
+# Run locally with: cargo deny check
+
+[graph]
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+]
+
+[advisories]
+# Known vulnerabilities (RustSec advisory DB). Fail on any advisory;
+# exceptions go here with the RUSTSEC id and a justification comment.
+ignore = []
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception", # rustix (OR-chain; listed defensively)
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-DFS-2016",
+    "Unicode-3.0",             # icu_* crates via idna/url (OSI-approved)
+    "Zlib",
+    # Justified exceptions (transitive, unavoidable):
+    "Unlicense",               # ksni (tray-icon's DBus backend)
+    "CDLA-Permissive-2.0",     # webpki-roots (data-only root-cert bundle)
+    "MPL-2.0",                 # option-ext (leaf dep of dirs; weak copyleft)
+]
+confidence-threshold = 0.9
+
+[bans]
+# Duplicate crate versions exist in the tree (zbus 5 via ksni vs. 6 via
+# notify-rust, dirs 5 vs. 6, syn 1 vs. 2, ...) — inherent to the dep
+# graph, warn but don't fail.
+multiple-versions = "warn"
+wildcards = "deny"
+highlight = "all"
+deny = [
+    # Keep the build pure Rust: no system OpenSSL (ureq uses rustls).
+    { name = "openssl" },
+    { name = "openssl-sys" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

@@ -1,0 +1,85 @@
+[package]
+name = "llama-tray"
+version = "0.1.0"
+edition = "2024"
+description = "System tray app for llama.cpp server — Rust port of llama-tray"
+license = "MIT"
+
+[dependencies]
+# `ksni` = pure-DBus StatusNotifierItem backend: no libappindicator/GTK
+# runtime dependency and KDE's native SNI host. The default
+# `libappindicator` backend never registers with tao's event loop (it
+# needs a GTK main loop tao does not run).
+tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
+
+# Decodes the committed 2× PNG icons (embedded via `include_bytes!`) into
+# the RGBA buffer `tray_icon::Icon::from_rgba` wants. Already a
+# transitive dep on Linux (tray-icon's ksni backend needs it), so
+# promoting it to a direct dep adds no new binaries there; on Windows it
+# is new but small (pure-Rust decoder, no C deps). `read_info`/
+# `next_frame` return Result — no panics.
+png = "0.18"
+
+# CLI, config, and process control.
+clap = { version = "4", features = ["derive"] }
+thiserror = "2"
+dirs = "5"
+# INI parsing is hand-rolled in config.rs: the format is one `[server]`
+# section with three keys, and the `ini` crate is macro-based and panics
+# on failure.
+shellexpand = "3"
+shell-words = "1"
+ureq = "2"
+# `/props` is JSON (model_path + default_generation_settings.n_ctx).
+# serde_json::from_str returns Result (no panic). Dynamic `Value` keeps
+# it dep-light.
+serde_json = "1"
+
+# Opens the server URL in the default browser.
+open = "5"
+
+# Tray balloon / desktop notifications for error reporting. tray-icon
+# has no notification API; notify-rust is the standard Rust
+# desktop-notification crate and shares the zbus 5.x already in the tree
+# via ksni (low marginal cost).
+notify-rust = "4"
+
+# Single-instance guard — exclusive file lock (flock on Unix,
+# LockFileEx on Windows), auto-released when the process dies. Chosen
+# over a Windows named mutex to avoid raw FFI / the `windows` crate;
+# same single-instance behavior on both platforms.
+fs2 = "0.4"
+
+# PR_SET_PDEATHSIG via pre_exec — the only FFI in the codebase (scoped
+# `#[allow(unsafe_code)]` in server.rs, with a SAFETY comment). Already
+# a transitive dep; promoting it to direct adds no new binaries.
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+# tao is a **Windows-only** dependency,
+# used purely as the Win32 message pump that tray-icon's hidden window
+# needs for tray/menu events. On Linux the app runs tray-icon(ksni)
+# standalone with a channel-based main loop — tao's default features pull
+# GTK unconditionally on Linux (its event loop is GTK-based), so keeping
+# it there would make the binary link system GTK at runtime. Dropping it
+# on Linux removes gtk/glib/gdk/x11 from the runtime linkage entirely.
+[target.'cfg(windows)'.dependencies]
+tao = "0.38"
+
+# Quality gates: no unsafe outside the one reviewed exception, docs on
+# every public item, no unwrap/expect in production code.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+pedantic = { level = "warn", priority = -1 }
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "unwind"

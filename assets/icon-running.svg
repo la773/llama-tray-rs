@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Source of truth for the running-state tray icon.
+
+  Parity with the Python app's `make_icon(running=True)` (llama_tray.py):
+  64×64 canvas, circle inset 2 px (center 32,32 · radius 30), "AI" glyphs
+  at a fixed 40 px bold, baseline placed so the cap-height ink block is
+  centered (y = (size + capHeight) / 2 ≈ 46).
+
+  Regenerate the committed 2× PNGs with `generate-icons.sh` after editing.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <circle cx="32" cy="32" r="30" fill="#2ecc40"/>
+  <text x="32" y="46"
+        font-family="sans-serif" font-weight="bold" font-size="40"
+        fill="#0a4515" text-anchor="middle">AI</text>
+</svg>

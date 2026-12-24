@@ -1,0 +1,140 @@
+name: Release
+
+# Builds both platforms on version tags (v*) and attaches one bundle per
+# platform to a draft GitHub Release. Review the auto-generated notes,
+# then publish. The tag must match the Cargo.toml version.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+# Never cancel an in-flight release build.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            archive: llama-tray-linux-x86_64.tar.gz
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: llama-tray-windows-x86_64.zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cargo cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build (release)
+        run: cargo build --release --target ${{ matrix.target }}
+
+      # Bundle shape (parity with the Python releases): binary +
+      # ready-to-edit config + docs + autostart helpers, flat layout.
+      - name: Stage bundle (unix)
+        if: runner.os == 'Linux'
+        run: |
+          set -eu
+          stage=dist/llama-tray
+          mkdir -p "$stage"
+          cp "target/${{ matrix.target }}/release/llama-tray" "$stage/"
+          cp packaging/llama-tray.ini packaging/llama-tray.desktop \
+             README.md LICENSE CHANGELOG.md "$stage/"
+          tar -czf "${{ matrix.archive }}" -C dist llama-tray
+
+      - name: Stage bundle (windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = 'dist/llama-tray'
+          New-Item -ItemType Directory -Force -Path $stage |
+            Out-Null
+          $bin = "target/${{ matrix.target }}/release/llama-tray.exe"
+          Copy-Item $bin $stage/
+          $docs = @(
+            'packaging/llama-tray.ini',
+            'packaging/enable-autostart.bat',
+            'packaging/disable-autostart.bat',
+            'README.md',
+            'LICENSE',
+            'CHANGELOG.md'
+          )
+          Copy-Item $docs $stage/
+          Compress-Archive -Path $stage `
+            -DestinationPath '${{ matrix.archive }}'
+
+      - name: Checksum (unix)
+        if: runner.os == 'Linux'
+        run: sha256sum '${{ matrix.archive }}' > '${{ matrix.archive }}.sha256'
+
+      - name: Checksum (windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $archive = '${{ matrix.archive }}'
+          $h = (Get-FileHash -Algorithm SHA256 $archive).Hash
+          $h = $h.ToLower()
+          "$h  $archive" |
+            Out-File -Encoding ascii "$archive.sha256"
+
+      - name: Upload bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-${{ matrix.target }}
+          path: |
+            ${{ matrix.archive }}
+            ${{ matrix.archive }}.sha256
+
+  release:
+    name: GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download bundles
+        uses: actions/download-artifact@v4
+        with:
+          pattern: bundle-*
+          path: dist
+          merge-multiple: true
+
+      - name: Verify tag matches Cargo.toml version
+        run: |
+          set -eu
+          tag="${GITHUB_REF_NAME}"
+          version="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+          if [ "v${version}" != "${tag}" ]; then
+            echo "::error::tag ${tag} != Cargo.toml v${version}"
+            exit 1
+          fi
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --draft \
+            --title "llama-tray ${GITHUB_REF_NAME}" \
+            --generate-notes

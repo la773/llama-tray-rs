@@ -1,0 +1,10 @@
+# Project-owned typos config (wins over pi-lens' bundled rules/typos/_typos.toml,
+# which is only injected when no local config exists).
+#
+# Whitelisted false positive, with provenance:
+#   - "PNG"/"PNGs": the typos checker flags the "PN" substring inside "PNG"
+#     (a valid acronym, Portable Network Graphics) as "PN" -> "ON".
+[default.extend-identifiers]
+PNG = "PNG"
+PNGs = "PNGs"
+PN = "PN"
