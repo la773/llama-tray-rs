@@ -3,10 +3,10 @@
 # Requires `rsvg-convert` (librsvg) and `python3`.
 #
 # Outputs:
-# - icon-running.png + icon-stopped.png: 128×128 (2× of the 64 px tray
+# - icon-{running,stopped,busy}.png: 128×128 (2× of the 64 px tray
 #   size), committed to the repo and embedded via `include_bytes!` — used
 #   on Linux and as the Windows fallback.
-# - icon-running.ico + icon-stopped.ico: multi-size PNG-compressed ICOs
+# - icon-{running,stopped,busy}.ico: multi-size PNG-compressed ICOs
 #   (16–64 px frames), Windows-only — `Icon::from_path` lets LoadImageW
 #   pick the frame matching the actual tray icon size, so the shell never
 #   downscales one big bitmap (sharp at any DPI scaling).
@@ -20,7 +20,7 @@ SIZES="16 20 24 28 32 40 48 64"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-for state in running stopped; do
+for state in running stopped busy; do
     rsvg-convert --width=128 --height=128 "icon-${state}.svg" --output="icon-${state}.png"
 
     frames=""
@@ -33,4 +33,4 @@ for state in running stopped; do
     python3 pack-ico.py "icon-${state}.ico" $frames
 done
 
-echo "regenerated icon-running/stopped.png (128×128) + .ico (multi-size)"
+echo "regenerated icon-running/stopped/busy.png (128×128) + .ico (multi-size)"

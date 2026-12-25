@@ -2,7 +2,7 @@
 name = "llama-tray"
 version = "0.1.0"
 edition = "2024"
-description = "System tray app for llama.cpp server — Rust port of llama-tray"
+description = "System tray app for llama.cpp server — Rust port of llama-tray, plus busy state, non-blocking stop, and reliability hardening"
 license = "MIT"
 
 [dependencies]

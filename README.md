@@ -3,12 +3,17 @@
 A system tray icon for [llama-server](https://github.com/ggml-org/llama.cpp)
 (Linux and Windows, Rust). This is a from-scratch port of the PySide6 app
 [llama-tray](https://github.com/la773/llama-tray) — config-compatible, so
-it is a drop-in replacement.
+it is a drop-in replacement — that goes beyond the original: a transitional
+busy state (blue icon, menu locked while the server
+starts/stops), non-blocking stop, icons sharp at any display scaling, a
+single-instance guard, and panic-isolated polling.
 
-![running icon](assets/icon-running.png) ![stopped icon](assets/icon-stopped.png)
+![running icon](assets/icon-running.png) ![stopped icon](assets/icon-stopped.png) ![busy icon](assets/icon-busy.png)
 
 - 🟢 Green "AI" icon — server running
 - 🔴 Red "AI" icon — server stopped
+- 🔵 Blue "AI" icon — server starting/stopping (menu and left click
+  briefly locked until the state settles)
 - Hover tooltip shows status details:
   - busy vs. idle (`running, responding…` while a generation is running)
   - KV-cache (context) usage in percent
@@ -61,7 +66,7 @@ follow the steps below.
 4. If Windows shows "Windows protected your PC" (SmartScreen), click
    "More info", then "Run anyway". The app is not code-signed, so this
    warning is expected.
-5. A red or green "AI" icon appears in the tray near the clock;
+5. A red, green, or blue "AI" icon appears in the tray near the clock;
    right-click it for the menu.
 
 The app runs as a Windows GUI application: no console window appears on
@@ -90,7 +95,8 @@ llama-tray
 Then edit the `llama-tray.ini` from the bundle (see
 [Configuration](#configuration)) and set `command` — move it to
 `~/.config/llama-tray/llama-tray.ini`, since the binary now lives in
-`~/.local/bin` on its own. A red or green "AI" icon appears in the tray.
+`~/.local/bin` on its own. A red, green, or blue "AI" icon appears in
+the tray.
 `~/.local/bin` is on the PATH by default on most distros.
 
 Autostart via the provided desktop file — copy it into your autostart
@@ -202,9 +208,22 @@ stderr) instead of failing silently. "Stop" and "Quit" terminate the
 tracked process (with its whole process tree on Windows, via `taskkill`).
 Stop is non-blocking: the kill signal *and* the teardown/reap both run on
 a background thread — `taskkill` itself can take seconds on a GPU-heavy
-server — so the tray never freezes, and the icon flips to red as soon as
-the server stops responding to the health probe. Uptime is measured from
-the moment the app started the server.
+server — so the tray never freezes: the icon turns blue while the stop is
+in flight and flips to red as soon as the server stops responding to the
+health probe. Uptime is measured from the moment the app started the
+server.
+
+After pressing Start or Stop, the app shows a blue "busy" icon while the
+server comes up or tears down, and the tooltip says `starting…` /
+`stopping…`. The menu is locked while the transition runs and left click
+is disabled, so nothing can be activated mid-transition: on Linux the menu
+shows a single disabled status row ("Server is starting…" / "Server is
+stopping…") instead of the usual items, on Windows the menu is detached
+entirely (status events are dispatched inside the menu's modal loop, so a
+displayed placeholder could be destroyed by the settling rebuild). The
+lock always lifts — the busy state resolves as soon as the health probe
+confirms the new state, or after a safety timeout if the server never
+answers.
 
 If llama-server is already running when the app starts (e.g. you started
 it yourself), it still shows as running — but the app didn't start it, so
@@ -233,13 +252,14 @@ Run through this after installing or changing anything tray-related:
 - [ ] Tray icon appears (red "AI" circle) and the tooltip says
       `llama-server: stopped`
 - [ ] Menu shows only Start / Open chat / Open logs / Quit while stopped
-- [ ] `Start server` turns the icon green; tooltip shows
-      `running, responding…`; info rows (Model / Context / Uptime) appear
+- [ ] `Start server` turns the icon blue with `llama-server: starting…`
+      (menu and left click locked), then green with `running, responding…`
+      and info rows (Model / Context / Uptime) once the server answers
 - [ ] While a generation runs, the tooltip shows the context percentage
 - [ ] Left click on the icon opens the chat in the browser
 - [ ] `Open logs` tails the log file in a terminal
-- [ ] `Stop server` terminates the process; icon turns red; info rows
-      disappear
+- [ ] `Stop server` turns the icon blue (`stopping…`), then red once the
+      process stops answering the health probe; info rows disappear
 - [ ] Killing the server externally flips the icon back to red without
       the app noticing a crash
 - [ ] Starting a second tray instance exits with a clear message

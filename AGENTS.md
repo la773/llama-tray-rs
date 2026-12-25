@@ -9,6 +9,14 @@ Guidance for coding agents working in this repository.
 instance and can start/stop it. The crate and binary are named
 **`llama-tray`** — the same name as the Python app, so users install one or
 the other as a drop-in replacement; only the repo name stays `llama-tray-rs`.
+**Positioning: not just a port.** The crate config-compatibly replaces the
+Python app *and* goes beyond it with features the original lacks — the
+transitional busy state (blue icon; menu locked while
+starting/stopping), non-blocking stop with background teardown,
+multi-resolution ICO icons sharp at any DPI, single-instance guard,
+panic-isolated polling. README / CHANGELOG and the GitHub repo description
+must keep this "port plus advanced functionality" framing; parity claims
+cover config and core UX, not the whole feature set.
 The crate is split into a **library** (`src/lib.rs` + modules — all logic,
 unit-testable without a tray or network) and a **thin binary**
 (`src/main.rs` + `src/tray.rs` — the clap CLI and the platform-split tray
@@ -161,14 +169,25 @@ cargo test
   **per token** (parity with Python `expanduser` per token).
 - **Menu**: a single **toggle** item (Start ↔ Stop server); info rows
   (model / context / uptime) are disabled, display-only, and shown **only
-  while running**; then Open chat, Open logs, Quit. The menu is **rebuilt on
-  running↔stopped transitions** (not every poll) — see the muda gotcha
-  below. Left-click on the tray icon also opens the chat (on Windows the
-  backend's menu-on-left-click default is disabled so left-click opens
-  *only* the chat — see the tray-icon gotcha below).
+  while running**; then Open chat, Open logs, Quit. The menu is **rebuilt
+  on every state change** (not every poll). App-initiated start/stop pass
+  through a transitional **busy** state (`ServerState::Starting` /
+  `Stopping`, blue icon): the menu is **locked while busy** and left
+  click is locked, so no menu swap can ever land on a displayed menu (the
+  Windows stale-menu bug — see the gotcha below). The lock is
+  platform-split: Linux shows a **single disabled status row** ("Server is
+  starting…" / "Server is stopping…"), Windows **detaches the menu
+  entirely** (`set_menu(None)` — tao dispatches status events inside
+  `TrackPopupMenu`'s modal loop, so a displayed placeholder could be
+  destroyed by the settling `set_menu`). Busy states resolve via the poll
+  or, as a safety net, via `START_TIMEOUT` / `STOP_TIMEOUT`. Left-click on
+  the tray icon also opens the chat (on Windows the backend's
+  menu-on-left-click default is disabled so left-click opens *only* the
+  chat — see the tray-icon gotcha below).
 - **Tray icons** (`tray.rs`): the 64×64 "AI" circle SVGs in `assets/`
-  are rasterized by `assets/generate-icons.sh` (+ `assets/pack-ico.py`)
-  into two committed forms. **Linux**: one 128×128 PNG per state,
+  (red stopped / green running / blue busy) are rasterized by
+  `assets/generate-icons.sh` (+ `assets/pack-ico.py`) into two committed
+  forms per state. **Linux**: one 128×128 PNG per state,
   `Icon::from_rgba` — ksni scales it sharply. **Windows**: a multi-size
   PNG-compressed ICO (16–64 px frames, the SM_CXSMICON sizes across
   100–250% scaling), loaded via `Icon::from_path` → `LoadImageW`, which
@@ -197,9 +216,32 @@ cargo test
   unwind + waiting for the killed process to finish tearing down its
   memory), so waiting on it from the tray thread froze the icon for the
   whole teardown. The poll thread detects the stop via `/health` and
-  flips the icon while the reaper works. `quit()` joins the handle for a
+  flips the icon to red while the reaper works (the icon is blue — busy —
+  from the moment Stop is pressed). `quit()` joins the handle for a
   clean shutdown; the Stop toggle deliberately does not. Children are
   reaped via `try_wait()`/`wait()` to avoid zombies.
+- **Busy state** (`ServerState`): app-initiated Start/Stop enter
+  `Starting`/`Stopping` (blue icon, tooltip `starting…`/`stopping…`,
+  menu locked, left click locked) so the menu rebuild that follows always
+  happens while no menu is displayed. The lock is platform-split:
+  **Linux** replaces the menu with a single disabled status row ("Server
+  is starting…" / "Server is stopping…") — ksni's `set_menu` is smooth
+  (snapshot handle + menu-watcher re-export) and Plasma pops non-empty
+  menus, so the lock is explicit rather than relying on the host hiding
+  empty popups; **Windows** detaches the menu entirely (`set_menu(None)`)
+  — tao dispatches status events inside `TrackPopupMenu`'s nested modal
+  loop, so a *displayed* placeholder could be destroyed by the settling
+  `set_menu` (the stale-menu bug), and with no menu there is nothing to
+  destroy. Stopping an **externally started**
+  server (no child to kill) does not enter busy — it reports and lets the
+  poll keep the state truthful. Busy resolves via the poll (health
+  up/down, child alive/dead) or via `START_TIMEOUT` (180 s) /
+  `STOP_TIMEOUT` (60 s) safety deadlines; both main loops wake at the
+  deadline (`recv_timeout` on Linux, `ControlFlow::WaitUntil` on Windows)
+  and `check_busy_deadline()` force-resolves, so the lock lifts even if
+  the poll thread died. A `Starting` timeout kills the child and moves to
+  `Stopping` (its deadline then guarantees resolution); a `Stopping`
+  timeout force-moves to `Stopped`.
 - **"Open logs"** (`logs.rs`): live-tails the log in a terminal —
   `tail -n 50 -f` in the first available emulator on Linux (konsole,
   gnome-terminal, xfce4-terminal, kitty, alacritty, xterm,
@@ -238,10 +280,38 @@ cargo test
   `.with_menu_on_left_click(false)` on the builder (no-op on Linux — the
   ksni desktop shows the menu on right click itself); right-click menu
   display stays at the default.
+- **KDE Plasma discards the SNI `ToolTip` when `ToolTip.title` is
+  empty** (`statusnotifieritemsource.cpp`: `if (toolTip.title.isEmpty())`
+  clears title *and* subtitle). Qt apps always show a tooltip because
+  `QSystemTrayIcon::tooltip()` maps to the **title** field; ksni maps
+  `set_title` → `title` and `set_tooltip` → `description` (Plasma's
+  second line), so putting the hover text only in `description` (the
+  obvious choice) made every tooltip invisible on Plasma. `TrayApp::
+  set_tip` routes accordingly: title on Linux (a second copy in
+  `description` would duplicate it), `set_tooltip` on Windows (which
+  ignores `set_title` entirely).
 - **muda `Menu` is `Rc`-based (thread-bound)** and `remove_at` *destroys*
   items. So **full rebuild with fresh `MenuItem`s on state transitions is
   safe; remove/insert is not.** `MenuSnapshotHandle` is `Clone` + Arc-based,
-  so menu state survives the old menu being dropped.
+  so menu state survives the old menu being dropped. On Windows a rebuild
+  is only safe while the menu is **not displayed** — see the stale-menu
+  gotcha below.
+- **Windows: a menu swap must never land on a displayed menu.** Replacing
+  or dropping the `Menu` while `TrackPopupMenu` shows it destroys the
+  HMENU under the shell → stale/empty menu until the next right-click
+  (muda #129, tray-icon #402). `TrackPopupMenu` runs a nested modal loop
+  that pumps the whole thread queue, so tao-dispatched events (poll
+  transitions!) land *inside* it. Mutating items in place (`set_text`,
+  `insert`/`remove`) avoids the swap but re-layouts the live HMENU →
+  visible position jumps and stale sizing after row removal (both observed
+  in testing). The fix is the **transitional busy state**
+  (`ServerState::Starting`/`Stopping`): the menu is locked while busy and
+  rebuilt only once the state settles. On Windows the menu is **detached**
+  (`set_menu(None)`) while busy, so no menu can be displayed during a
+  transition and the settling rebuild always lands on a closed menu.
+  (Linux instead shows a disabled status row — ksni tolerates swaps on a
+  displayed menu via snapshot + menu-watcher re-export — and Plasma pops
+  non-empty menus, making the lock explicit there.)
 - **tray-icon 0.28 has no notification/balloon API** — hence `notify-rust`
   (which shares the zbus 5.x already in-tree via ksni, low marginal cost).
 - **tao pulled GTK at runtime — RESOLVED**: tao's Linux event loop is

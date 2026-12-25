@@ -8,15 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - 2026-12-24
 
 First release of the Rust port of
-[llama-tray](https://github.com/la773/llama-tray): feature parity with the
-PySide6 original on Linux and Windows, plus reliability hardening
-(panic-isolated polling, single-instance guard, child-death signal on
-Linux).
+[llama-tray](https://github.com/la773/llama-tray): config- and UX-compatible
+with the PySide6 original on Linux and Windows, plus features and
+reliability hardening that go beyond it — a transitional busy state,
+non-blocking stop, multi-resolution icons, panic-isolated polling,
+single-instance guard, child-death signal on Linux.
 
 ### Added
 
-- **Tray app**: status icon (green "AI" circle running / red stopped),
-  tooltip (stopped / responding… / context usage %), right-click menu with
+- **Tray app**: status icon (green "AI" circle running / red stopped /
+  blue busy while starting or stopping), tooltip (stopped / starting… /
+  stopping… / responding… / context usage %), right-click menu with
   Model / Context / Uptime info rows (visible only while running),
   Start/Stop server toggle, Open chat, Open logs, Quit. Left click opens
   the chat in the browser; on Windows the context menu appears on right
@@ -31,10 +33,29 @@ Linux).
   Stop is **non-blocking**: the kill signal *and* the process teardown
   run on a background thread — `taskkill` itself can take seconds on a
   GPU-heavy server — so a slow cleanup (e.g. freeing GPU memory after a
-  forced kill) never freezes the tray; the status icon flips to red as
-  soon as the server stops responding to the health probe, while the
-  reaper works. On Linux the server dies with the tray
-  (`PR_SET_PDEATHSIG`); exited children are reaped to avoid zombies.
+  forced kill) never freezes the tray; the status icon turns blue while
+  the stop is in flight and flips to red as soon as the server stops
+  responding to the health probe, while the reaper works. On Linux the
+  server dies with the tray (`PR_SET_PDEATHSIG`); exited children are
+  reaped to avoid zombies.
+- **Busy state**: app-initiated Start/Stop pass through a transitional
+  busy state (blue icon, tooltip `starting…` / `stopping…`): the menu is
+  locked while busy and left click is disabled, so the menu rebuild that
+  follows always happens while no menu is displayed — which also fixes the
+  Windows stale-menu bug, where a menu swap could land on a displayed menu
+  and leave it stale/empty. The lock is platform-split: on Linux the menu
+  shows a single disabled status row ("Server is starting…" / "stopping…"),
+  on Windows the menu is detached entirely (status events are dispatched
+  inside the menu's modal loop, so a displayed placeholder could be
+  destroyed by the settling rebuild). Busy resolves via the health probe,
+  or via safety timeouts if the server never comes up or ignores the stop.
+  Stopping a server that llama-tray did not start no longer locks the tray.
+- **Tray tooltip on every state**: the hover text shows the server state
+  (`stopped` / `starting…` / `running · Context NN%` / `stopping…`).
+  KDE Plasma only renders a status-notifier tooltip when its title field
+  is non-empty (Qt apps fill it from `QSystemTrayIcon::tooltip()`), so
+  the text is routed to the title on Linux and to the tooltip field on
+  Windows — visible on both.
 - **No console window (Windows)**: the binary is built as a GUI-subsystem
   app (`#![windows_subsystem = "windows"]`), so launching it — manually or
   via the autostart helper — shows no console window, and the server child

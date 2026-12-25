@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Source of truth for the busy-state tray icon (server starting/stopping).
+
+  Not a Python port: the original app has no transitional state. Same
+  64×64 geometry as the other two (circle inset 2 px, center 32,32 ·
+  radius 30, "AI" glyphs at 40 px bold, baseline y ≈ 46); the blue fill
+  marks the app-internal busy state — menu and left click are locked
+  while it shows.
+
+  Regenerate the committed 2× PNG + multi-size ICO with
+  `generate-icons.sh` after editing.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <circle cx="32" cy="32" r="30" fill="#3498db"/>
+  <text x="32" y="46"
+        font-family="sans-serif" font-weight="bold" font-size="40"
+        fill="#0a3559" text-anchor="middle">AI</text>
+</svg>
