@@ -163,7 +163,9 @@ cargo test
   (model / context / uptime) are disabled, display-only, and shown **only
   while running**; then Open chat, Open logs, Quit. The menu is **rebuilt on
   running↔stopped transitions** (not every poll) — see the muda gotcha
-  below. Left-click on the tray icon also opens the chat.
+  below. Left-click on the tray icon also opens the chat (on Windows the
+  backend's menu-on-left-click default is disabled so left-click opens
+  *only* the chat — see the tray-icon gotcha below).
 - **Tray icons** (`tray.rs`): the 64×64 "AI" circle SVGs in `assets/`
   are rasterized by `assets/generate-icons.sh` (+ `assets/pack-ico.py`)
   into two committed forms. **Linux**: one 128×128 PNG per state,
@@ -229,6 +231,13 @@ cargo test
   (`[default.extend-identifiers]`). A project-owned config wins over
   pi-lens' bundled rules; the `typos-lsp` server must be restarted to pick
   it up.
+- **tray-icon's Windows backend shows the menu on left click by
+  default** (`menu_on_left_click: true` in `TrayIconAttributes`): it pops
+  the HMENU on `WM_LBUTTONUP` *and* emits the `Click{Left,Up}` event, so
+  a left click opened the chat **and** the menu at once. Fixed with
+  `.with_menu_on_left_click(false)` on the builder (no-op on Linux — the
+  ksni desktop shows the menu on right click itself); right-click menu
+  display stays at the default.
 - **muda `Menu` is `Rc`-based (thread-bound)** and `remove_at` *destroys*
   items. So **full rebuild with fresh `MenuItem`s on state transitions is
   safe; remove/insert is not.** `MenuSnapshotHandle` is `Clone` + Arc-based,

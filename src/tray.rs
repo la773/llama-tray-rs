@@ -218,6 +218,12 @@ pub fn run(config: Config) -> Result<(), Box<dyn Error>> {
         .with_menu(Box::new(menu))
         .with_tooltip("llama-server: stopped")
         .with_icon(stopped_icon.clone())
+        // Windows: tray-icon shows the menu on left click by default, which
+        // fought the chat-open below (both fired on one click). Left click
+        // opens the chat only; right click still shows the menu (parity
+        // with the Python app). No-op on Linux — the desktop shows the menu
+        // on right click itself.
+        .with_menu_on_left_click(false)
         .build()?;
 
     // Build the server handle before `config` is moved into the app.

@@ -19,9 +19,12 @@ Linux).
   tooltip (stopped / responding… / context usage %), right-click menu with
   Model / Context / Uptime info rows (visible only while running),
   Start/Stop server toggle, Open chat, Open logs, Quit. Left click opens
-  the chat in the browser. On Windows the icons ship as multi-resolution
-  ICO files and render sharp at any display scaling; on Linux they are
-  high-resolution PNGs the tray scales cleanly.
+  the chat in the browser; on Windows the context menu appears on right
+  click only (the library's menu-on-left-click default is disabled, which
+  otherwise opened the menu *and* the chat on one click). On Windows the
+  icons ship as multi-resolution ICO files and render sharp at any
+  display scaling; on Linux they are high-resolution PNGs the tray scales
+  cleanly.
 - **Server control**: starts the configured `llama-server` command as a
   child process (stdout/stderr appended to a log file), stops it on
   Stop/Quit (`taskkill /T /F` on Windows, SIGTERM + grace elsewhere).
