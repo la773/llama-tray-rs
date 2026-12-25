@@ -1,0 +1,37 @@
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Weekly catch-up scan (Mon 03:27 UTC) for newly disclosed issues.
+    - cron: "27 3 * * 1"
+  workflow_dispatch:
+
+# Least privilege: read the code, upload results as code-scanning alerts.
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  analyze:
+    name: Analyze (Rust)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: rust
+          # Rust is supported in "none" build mode (GA since CodeQL 2.23,
+          # Oct 2025): the database is built from source without compiling,
+          # so no Rust toolchain / autobuild step is needed here.
+          build-mode: none
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v4
