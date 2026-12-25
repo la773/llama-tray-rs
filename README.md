@@ -16,9 +16,8 @@ single-instance guard, and panic-isolated polling.
   briefly locked until the state settles)
 - Hover tooltip shows status details:
   - busy vs. idle (`running, responding…` while a generation is running)
-  - KV-cache (context) usage in percent
 - Right-click menu:
-  - Model, context usage, and uptime info rows (only while running)
+  - Model, context size, and uptime info rows (only while running)
   - Start/stop the server (the app runs your configured command as a
     child process and terminates it on stop)
   - Open the chat in the browser
@@ -191,8 +190,6 @@ to answer or unreachable:
 
 - `GET <url>/health` — running state and busy/idle
   (503 with `"no slot available"` means busy)
-- `GET <url>/metrics` — KV-cache usage (`llama_kv_self_usage_ratio`;
-  older llama.cpp versions may not expose it, then it is simply omitted)
 - `GET <url>/props` — model name and context size
   (`default_generation_settings.n_ctx`), fetched once after the server
   starts
@@ -255,7 +252,6 @@ Run through this after installing or changing anything tray-related:
 - [ ] `Start server` turns the icon blue with `llama-server: starting…`
       (menu and left click locked), then green with `running, responding…`
       and info rows (Model / Context / Uptime) once the server answers
-- [ ] While a generation runs, the tooltip shows the context percentage
 - [ ] Left click on the icon opens the chat in the browser
 - [ ] `Open logs` tails the log file in a terminal
 - [ ] `Stop server` turns the icon blue (`stopping…`), then red once the

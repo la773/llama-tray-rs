@@ -17,7 +17,7 @@ pub mod status;
 
 pub use config::Config;
 pub use server::ProcessServer;
-pub use status::{Health, HttpClient, HttpLike, check_health, fetch_kv_usage, fetch_model_info};
+pub use status::{Health, HttpClient, HttpLike, check_health, fetch_model_info};
 
 /// Model information fetched once per server start (from `/props`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,8 +35,6 @@ pub struct StatusUpdate {
     pub running: bool,
     /// Whether the server is busy serving a request (HTTP 503 + "no slot").
     pub busy: bool,
-    /// KV cache usage ratio (0.0–1.0), if `/metrics` reported one.
-    pub kv_usage: Option<f64>,
     /// Model info, once fetched.
     pub model: Option<ModelInfo>,
 }
@@ -48,7 +46,6 @@ impl StatusUpdate {
         Self {
             running: false,
             busy: false,
-            kv_usage: None,
             model: None,
         }
     }
@@ -115,7 +112,6 @@ mod tests {
         let update = StatusUpdate::stopped();
         assert!(!update.running);
         assert!(!update.busy);
-        assert!(update.kv_usage.is_none());
         assert!(update.model.is_none());
     }
 }

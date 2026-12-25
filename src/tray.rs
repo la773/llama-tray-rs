@@ -39,7 +39,7 @@ use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, 
 use llama_tray::cmdline::resolve_command;
 use llama_tray::{
     Config, Health, HttpClient, ModelInfo, ProcessServer, StatusUpdate, check_health,
-    fetch_kv_usage, fetch_model_info, logs, notify,
+    fetch_model_info, logs, notify,
 };
 
 /// Messages delivered to the main loop(data path).
@@ -723,10 +723,7 @@ fn tooltip_for(update: &StatusUpdate) -> String {
     if update.busy {
         return "llama-server: running, responding…".to_string();
     }
-    match update.kv_usage {
-        Some(kv) => format!("llama-server: running · Context {:.0}%", kv * 100.0),
-        None => "llama-server: running".to_string(),
-    }
+    "llama-server: running".to_string()
 }
 
 /// "Model: …" row text(parity with Python `_update_info_rows`).
@@ -737,12 +734,9 @@ fn model_text(update: &StatusUpdate) -> String {
     }
 }
 
-/// "Context: …" row text: KV usage %, else `n_ctx` tokens, else
-/// unknown (parity with Python `_update_info_rows`).
+/// "Context: …" row text: the context capacity (`n_ctx`) in tokens, else
+/// unknown.
 fn context_text(update: &StatusUpdate) -> String {
-    if let Some(kv) = update.kv_usage {
-        return format!("Context: {:.0}%", kv * 100.0);
-    }
     match update.model.as_ref().and_then(|m| m.n_ctx) {
         Some(n_ctx) => format!("Context: {n_ctx} tok"),
         None => "Context: unknown".to_string(),
@@ -860,12 +854,6 @@ fn poll_loop(sender: &MainSender, config: &Config, wake_rx: &Receiver<Wake>) {
         let running = health != Health::Stopped;
         let busy = health == Health::Busy;
 
-        let kv_usage = if running {
-            fetch_kv_usage(&http, &config.metrics_url())
-        } else {
-            None
-        };
-
         if running && !was_running {
             model = fetch_model_info(&http, &config.props_url());
         } else if !running {
@@ -875,7 +863,6 @@ fn poll_loop(sender: &MainSender, config: &Config, wake_rx: &Receiver<Wake>) {
         let update = StatusUpdate {
             running,
             busy,
-            kv_usage,
             model: model.clone(),
         };
         // Sending fails only once the main loop is gone; then we're done.

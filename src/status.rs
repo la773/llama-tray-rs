@@ -1,9 +1,8 @@
 //! Server status probing.
 //!
 //! The `/health` probe sits behind an [`HttpLike`] seam so tests inject
-//! canned responses. `/props` (model info) and `/metrics` (KV usage)
-//! parsing plus uptime formatting live here too; the poll thread that
-//! drives them lives in `tray.rs`.
+//! canned responses. `/props` (model info) parsing plus uptime formatting
+//! live here too; the poll thread that drives them lives in `tray.rs`.
 
 use std::time::Duration;
 
@@ -77,29 +76,6 @@ pub fn fetch_model_info(http: &dyn HttpLike, props_url: &str) -> Option<ModelInf
         .and_then(serde_json::Value::as_u64)
         .and_then(|v| u32::try_from(v).ok());
     Some(ModelInfo { name, n_ctx })
-}
-
-/// Fetch the KV-cache usage ratio (0.0–1.0) from `/metrics`(parity
-/// with Python `fetch_kv_usage`).
-///
-/// `/metrics` is plain text (Prometheus-style), scanned line-by-line for
-/// `llama_kv_self_usage_ratio`; the value is the second whitespace token.
-/// Returns `None` on any transport error, non-200 status, or a missing /
-/// unparsable metric.
-pub fn fetch_kv_usage(http: &dyn HttpLike, metrics_url: &str) -> Option<f64> {
-    let (status, body) = http.get(metrics_url, Duration::from_millis(1500)).ok()?;
-    if status != 200 {
-        return None;
-    }
-    for line in body.lines() {
-        if line.starts_with("llama_kv_self_usage_ratio") {
-            let mut tokens = line.split_whitespace();
-            tokens.next()?; // metric name
-            let value = tokens.next()?;
-            return value.parse::<f64>().ok();
-        }
-    }
-    None
 }
 
 /// Format a duration in seconds for display(parity with Python
@@ -286,34 +262,6 @@ mod tests {
             None
         );
         assert_eq!(fetch_model_info(&MockHttp::err(), "http://x/props"), None);
-    }
-
-    #[test]
-    fn kv_usage_parses_metric_line() {
-        let body = "llama_tokens_max 2048\nllama_kv_self_usage_ratio 0.42\nllama_other 1\n";
-        assert_eq!(
-            fetch_kv_usage(&MockHttp::ok(200, body), "http://x/metrics"),
-            Some(0.42)
-        );
-    }
-
-    #[test]
-    fn kv_usage_missing_or_unparsable_is_none() {
-        let no_metric = "llama_tokens_max 2048\n";
-        assert_eq!(
-            fetch_kv_usage(&MockHttp::ok(200, no_metric), "http://x/metrics"),
-            None
-        );
-        let bad_value = "llama_kv_self_usage_ratio abc\n";
-        assert_eq!(
-            fetch_kv_usage(&MockHttp::ok(200, bad_value), "http://x/metrics"),
-            None
-        );
-        let no_value = "llama_kv_self_usage_ratio\n";
-        assert_eq!(
-            fetch_kv_usage(&MockHttp::ok(200, no_value), "http://x/metrics"),
-            None
-        );
     }
 
     #[test]

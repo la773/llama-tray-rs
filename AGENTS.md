@@ -156,11 +156,15 @@ cargo test
   thread is panic-isolated (`catch_unwind`) so a panic there never kills the
   tray.
 - **Status polling**: `/health` every 3 s (parity with Python
-  `POLL_INTERVAL_MS`); `/metrics` (`llama_kv_self_usage_ratio`) only while
-  running; `/props` (model name, `n_ctx` from `default_generation_settings`
-  — not top-level) only on the stopped→running transition. Uptime is
-  measured from when *this app* started the server (`ProcessServer`
-  `Instant`); an externally started server shows "unknown" uptime.
+  `POLL_INTERVAL_MS`); `/props` (model name, `n_ctx` from
+  `default_generation_settings` — not top-level) only on the
+  stopped→running transition. Uptime is measured from when *this app*
+  started the server (`ProcessServer` `Instant`); an externally started
+  server shows "unknown" uptime. A `/metrics` KV-usage probe was removed:
+  current llama.cpp does not expose `llama_kv_self_usage_ratio` (the field
+  was dropped upstream as "too internal"), so the usage percentage never
+  resolved — the Context row shows the `n_ctx` capacity instead. (The
+  Python app still carries the probe; it is dead there too.)
 - **Configuration**: `llama-tray.ini` (`[server]`: `command`, `url`, `log`),
   searched at `$LLAMA_TRAY_CONFIG`, the app directory, and the user config
   dir (`~/.config/llama-tray`, `%APPDATA%\llama-tray`); env vars

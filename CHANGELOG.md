@@ -18,7 +18,7 @@ single-instance guard, child-death signal on Linux.
 
 - **Tray app**: status icon (green "AI" circle running / red stopped /
   blue busy while starting or stopping), tooltip (stopped / starting… /
-  stopping… / responding… / context usage %), right-click menu with
+  stopping… / responding…), right-click menu with
   Model / Context / Uptime info rows (visible only while running),
   Start/Stop server toggle, Open chat, Open logs, Quit. Left click opens
   the chat in the browser; on Windows the context menu appears on right
@@ -51,7 +51,7 @@ single-instance guard, child-death signal on Linux.
   or via safety timeouts if the server never comes up or ignores the stop.
   Stopping a server that llama-tray did not start no longer locks the tray.
 - **Tray tooltip on every state**: the hover text shows the server state
-  (`stopped` / `starting…` / `running · Context NN%` / `stopping…`).
+  (`stopped` / `starting…` / `running` / `stopping…`).
   KDE Plasma only renders a status-notifier tooltip when its title field
   is non-empty (Qt apps fill it from `QSystemTrayIcon::tooltip()`), so
   the text is routed to the title on Linux and to the tooltip field on
@@ -62,8 +62,8 @@ single-instance guard, child-death signal on Linux.
   is spawned with `CREATE_NO_WINDOW` so it never pops its own either.
   Headless subcommands still print to a terminal when run from one.
 - **Status polling** every 3 s on a dedicated thread: `/health`
-  (running/busy), `/metrics` (KV-cache usage), `/props` (model name +
-  context size, fetched once per start). A server started outside the app
+  (running/busy), `/props` (model name + context size, fetched once
+  per start). A server started outside the app
   shows as running but cannot be stopped by it.
 - **Configuration**: `llama-tray.ini` — drop-in compatible with the Python
   app (same file name, `[server]` keys, search order, and environment

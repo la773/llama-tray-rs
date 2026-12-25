@@ -82,12 +82,6 @@ impl Config {
         self.endpoint("props")
     }
 
-    /// `/metrics` URL derived from the base URL(KV usage).
-    #[must_use]
-    pub fn metrics_url(&self) -> String {
-        self.endpoint("metrics")
-    }
-
     /// Join the base URL (trailing slash stripped) with `path`.
     fn endpoint(&self, path: &str) -> String {
         format!("{}/{}", self.url.trim_end_matches('/'), path)
