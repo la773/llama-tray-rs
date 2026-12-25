@@ -118,7 +118,7 @@ sed -i "s|^Exec=.*|Exec=$HOME/.local/bin/llama-tray|" \
 
 ### From source
 
-Requires a Rust toolchain (1.85+, edition 2024). No system libraries are
+Requires a Rust toolchain (1.92+, edition 2024). No system libraries are
 needed on Linux — the build is pure Rust:
 
 ```bash

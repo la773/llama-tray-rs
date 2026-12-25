@@ -4,6 +4,10 @@ version = "1.0.0"
 edition = "2024"
 description = "System tray app for llama.cpp server — Rust port of llama-tray, plus busy state, non-blocking stop, and reliability hardening"
 license = "MIT"
+repository = "https://github.com/la773/llama-tray-rs"
+# MSRV: driven by tray-icon/tao/muda (rust-version 1.92), higher than the
+# 1.85 that edition 2024 alone would require.
+rust-version = "1.92"
 
 [dependencies]
 # `ksni` = pure-DBus StatusNotifierItem backend: no libappindicator/GTK
