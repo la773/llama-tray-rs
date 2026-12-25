@@ -50,6 +50,11 @@ single-instance guard, child-death signal on Linux.
   destroyed by the settling rebuild). Busy resolves via the health probe,
   or via safety timeouts if the server never comes up or ignores the stop.
   Stopping a server that llama-tray did not start no longer locks the tray.
+- **Start-failure reporting**: a start whose server exits before it becomes
+  ready (e.g. out of VRAM, a corrupt model file) raises a desktop
+  notification — "server failed to start, check the log" — instead of
+  silently dropping back to stopped; the underlying error stays in the log
+  (Open logs).
 - **Tray tooltip on every state**: the hover text shows the server state
   (`stopped` / `starting…` / `running` / `stopping…`).
   KDE Plasma only renders a status-notifier tooltip when its title field

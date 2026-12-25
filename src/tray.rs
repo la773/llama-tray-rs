@@ -332,6 +332,20 @@ impl TrayApp {
     fn on_status(&mut self, update: &StatusUpdate) {
         let next = self.next_state(update);
         if next != self.state {
+            // A start that died before coming up (e.g. the server ran out
+            // of VRAM, or the model file is corrupt) is the one failure the
+            // poll would otherwise resolve silently: the child is gone and
+            // /health never answered, so the icon just drops back to red.
+            // Surface it — the reason lives in the log. `Starting` only
+            // reaches `Stopped` through the child-died branch of
+            // `next_state` (a timeout goes via `Stopping`), so this fires
+            // exactly once per failed start.
+            if self.state == ServerState::Starting && next == ServerState::Stopped {
+                notify::report(
+                    "server failed to start",
+                    "the server exited before becoming ready; check the log (menu: Open logs)",
+                );
+            }
             self.set_state(next);
         }
 

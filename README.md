@@ -220,7 +220,9 @@ entirely (status events are dispatched inside the menu's modal loop, so a
 displayed placeholder could be destroyed by the settling rebuild). The
 lock always lifts — the busy state resolves as soon as the health probe
 confirms the new state, or after a safety timeout if the server never
-answers.
+answers. If the server exits before it comes up (e.g. out of VRAM), the
+app reports the failed start (desktop notification + stderr) instead of
+silently reverting to stopped; the reason stays in the log.
 
 If llama-server is already running when the app starts (e.g. you started
 it yourself), it still shows as running — but the app didn't start it, so

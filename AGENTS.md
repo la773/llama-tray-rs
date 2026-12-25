@@ -207,7 +207,11 @@ cargo test
   **both** platforms to avoid raw Win32 FFI / the `windows` crate; the lock
   is auto-released when the process dies.
 - **Error reporting**: errors are **never silent** — they go to a desktop
-  balloon (`notify-rust`) **and** stderr (`notify::report`).
+  balloon (`notify-rust`) **and** stderr (`notify::report`). A start that
+  dies before the server comes up (child exits during `Starting` — e.g. out
+  of VRAM) is reported too ("server failed to start"; `Starting` only
+  reaches `Stopped` via that child-died path), with the reason left in the
+  log.
 - **Process control** (`server.rs`): `ProcessServer` starts the command
   (output appended to the log), tracks the PID, sets `PR_SET_PDEATHSIG` on
   Linux (via `pre_exec` + `libc::prctl`, with a `getppid() != 1` race
