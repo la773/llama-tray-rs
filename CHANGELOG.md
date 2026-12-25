@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.0] - 2026-12-24
+## [1.0.0] - 2026-12-25
 
 First release of the Rust port of
 [llama-tray](https://github.com/la773/llama-tray): config- and UX-compatible
@@ -86,4 +86,4 @@ single-instance guard, child-death signal on Linux.
   `-D warnings`, tests, `cargo audit`, `cargo deny`), cross-platform
   release builds on version tags.
 
-[0.1.0]: https://github.com/la773/llama-tray-rs/releases/tag/v0.1.0
+[1.0.0]: https://github.com/la773/llama-tray-rs/releases/tag/v1.0.0

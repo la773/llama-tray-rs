@@ -29,16 +29,15 @@ process (`taskkill /T` on Windows, SIGTERM elsewhere; Linux also sets
 
 Status: feature-complete (tray app with full menu and actions, server
 start/stop, status polling, config with env overrides, headless CLI,
-single-instance guard, balloon + stderr error reporting) and packaged
-(GitHub Actions release matrix for Linux + Windows, CI with fmt/clippy/
-test/windows/security jobs, `cargo audit`/`cargo deny` gates,
-README/CHANGELOG/LICENSE, autostart helpers). All local gates are green
-(fmt, clippy 0 warnings, 40 tests, build, `cargo audit` 0 vulnerabilities,
-`cargo deny check` ok). **Open:** user testing on both platforms against the **v0.1.0 draft tag,
-which is refreshed (moved) as fixes land** (see `PORTING_PLAN.md`
-§Remaining) — Windows-only paths (tao message pump, ICO tray icons,
-background-thread stop) compile only in CI; publish the draft release
-once testing is done.
+single-instance guard, balloon + stderr error reporting, transitional
+busy state) and packaged (GitHub Actions release matrix for Linux +
+Windows, CI with fmt/clippy/test/windows/security jobs, `cargo audit`/
+`cargo deny` gates, README/CHANGELOG/LICENSE, autostart helpers). All
+local gates are green (fmt, clippy 0 warnings, 38 tests, build, `cargo
+audit` 0 vulnerabilities, `cargo deny check` ok). User-tested on both
+Linux and Windows — the Windows-only paths (tao message pump, ICO tray
+icons, background-thread stop) are validated by the CI windows job.
+First stable release: v1.0.0.
 
 ## Documentation
 
